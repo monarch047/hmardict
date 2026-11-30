@@ -8,7 +8,9 @@ from typing import Union
 from .grammar import grammar_sections, phrases
 
 DEFAULT_DB_PATH = Path("/home/joshua/Documents/Hmar_Unified.db")
-DEFAULT_LEXICON_PATH = Path("/home/joshua/Documents/Hmar_Unified_Lexicon.json")
+_BUNDLED_LEXICON = Path(__file__).resolve().parent / "data" / "Hmar_Unified_Lexicon.json"
+_DOCS_LEXICON = Path("/home/joshua/Documents/Hmar_Unified_Lexicon.json")
+DEFAULT_LEXICON_PATH = _DOCS_LEXICON if _DOCS_LEXICON.exists() else _BUNDLED_LEXICON
 DEFAULT_BIBLE_PATH = Path("/home/joshua/Documents/Pathien_Lekhabu_Inthieng_HMARCLBSI.json")
 
 SCHEMA_SQL = """

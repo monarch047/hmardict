@@ -17,4 +17,4 @@ hmardict = "hmardict.core:main_cli"
 include = ["hmardict*"]
 
 [tool.setuptools.package-data]
-hmardict = ["data/*.md"]
+hmardict = ["data/*.md", "data/*.json", "data/*.docx"]
