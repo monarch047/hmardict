@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Union
 
+from .db import DEFAULT_BIBLE_PATH, DEFAULT_DB_PATH, DEFAULT_LEXICON_PATH, build_database
 from .grammar import (
     PhraseEntry,
     get_grammar_section,
@@ -15,9 +17,6 @@ from .grammar import (
     phrases,
     search_phrases,
 )
-
-DEFAULT_LEXICON_PATH = Path("/home/joshua/Documents/Hmar_Unified_Lexicon.json")
-DEFAULT_BIBLE_PATH = Path("/home/joshua/Documents/Pathien_Lekhabu_Inthieng_HMARCLBSI.json")
 
 
 @dataclass(frozen=True)
@@ -44,6 +43,18 @@ class Entry:
             bible_freq=data.get("bible_freq"),
         )
 
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "Entry":
+        return cls(
+            word=row["word"],
+            definition=row["definition"],
+            pos=row["pos"],
+            pronunciation=row["pronunciation"],
+            dict_type=row["dict_type"],
+            source=row["source"],
+            bible_freq=row["bible_freq"],
+        )
+
 
 @dataclass(frozen=True)
 class BibleVerse:
@@ -61,18 +72,29 @@ class BibleVerse:
 
 
 class HmarDictionary:
-    """Offline Hmar <-> English dictionary and Bible corpus interface."""
+    """Offline Hmar <-> English dictionary and Bible corpus interface (SQLite + JSON fallback)."""
 
     def __init__(
         self,
+        db_path: Union[str, Path] = DEFAULT_DB_PATH,
         lexicon_path: Union[str, Path] = DEFAULT_LEXICON_PATH,
         bible_path: Union[str, Path] = DEFAULT_BIBLE_PATH,
+        use_sqlite: bool = True,
     ) -> None:
+        self.db_path = Path(db_path)
         self.lexicon_path = Path(lexicon_path)
         self.bible_path = Path(bible_path)
+        self.use_sqlite = use_sqlite and self.db_path.exists()
+        self._conn: Optional[sqlite3.Connection] = None
         self._lexicon: Optional[dict] = None
         self._bible: Optional[dict] = None
         self._book_index: Optional[Dict[str, dict]] = None
+
+    def _get_conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            self._conn = sqlite3.connect(str(self.db_path))
+            self._conn.row_factory = sqlite3.Row
+        return self._conn
 
     def _load_lexicon(self) -> dict:
         if self._lexicon is None:
@@ -87,15 +109,27 @@ class HmarDictionary:
 
     def hmr_to_en(self, word: str) -> List[Entry]:
         """Look up a Hmar word and return English/Hmar definitions."""
+        key = word.strip().lower()
+        if self.use_sqlite:
+            cur = self._get_conn().execute(
+                "SELECT * FROM lexicon WHERE word_lang = 'hmr' AND word_lower = ?",
+                (key,),
+            )
+            return [Entry.from_row(r) for r in cur.fetchall()]
         lex = self._load_lexicon()
-        rows = lex.get("hmr_to_en", {}).get(word.strip().lower(), [])
-        return [Entry.from_dict(r) for r in rows]
+        return [Entry.from_dict(r) for r in lex.get("hmr_to_en", {}).get(key, [])]
 
     def en_to_hmr(self, word: str) -> List[Entry]:
         """Look up an English word and return Hmar translations."""
+        key = word.strip().lower()
+        if self.use_sqlite:
+            cur = self._get_conn().execute(
+                "SELECT * FROM lexicon WHERE word_lang = 'en' AND word_lower = ?",
+                (key,),
+            )
+            return [Entry.from_row(r) for r in cur.fetchall()]
         lex = self._load_lexicon()
-        rows = lex.get("en_to_hmr", {}).get(word.strip().lower(), [])
-        return [Entry.from_dict(r) for r in rows]
+        return [Entry.from_dict(r) for r in lex.get("en_to_hmr", {}).get(key, [])]
 
     def lookup(self, word: str) -> Dict[str, List[Entry]]:
         """Look up a word in both Hmar->English and English->Hmar."""
@@ -112,8 +146,25 @@ class HmarDictionary:
     ) -> Dict[str, List[str]]:
         """Find headwords containing `query` (prefix matches ranked first)."""
         q = query.strip().lower()
-        lex = self._load_lexicon()
         results: Dict[str, List[str]] = {}
+
+        if self.use_sqlite:
+            conn = self._get_conn()
+            for wlang in (("hmr", "en") if lang == "both" else (lang,)):
+                cur = conn.execute(
+                    """
+                    SELECT DISTINCT word_lower
+                    FROM lexicon
+                    WHERE word_lang = ? AND word_lower LIKE ?
+                    ORDER BY (word_lower LIKE ?) DESC, word_lower ASC
+                    LIMIT ?
+                    """,
+                    (wlang, f"%{q}%", f"{q}%", limit),
+                )
+                results[wlang] = [r["word_lower"] for r in cur.fetchall()]
+            return results
+
+        lex = self._load_lexicon()
 
         def _match(bucket: dict) -> List[str]:
             prefixes = [k for k in bucket if k.startswith(q)]
@@ -132,8 +183,36 @@ class HmarDictionary:
         lang: str = "both",
         limit: int = 20,
     ) -> List[Entry]:
-        """Search inside definitions across Hmar and/or English entries."""
-        q = query.strip().lower()
+        """Search inside definitions (uses SQLite FTS5 when available)."""
+        q = query.strip()
+        if self.use_sqlite:
+            conn = self._get_conn()
+            fts_q = '"' + q.replace('"', '""') + '"'
+            if lang in ("hmr", "en"):
+                cur = conn.execute(
+                    """
+                    SELECT l.*
+                    FROM lexicon_fts f
+                    JOIN lexicon l ON l.id = f.rowid
+                    WHERE lexicon_fts MATCH ? AND l.word_lang = ?
+                    LIMIT ?
+                    """,
+                    (fts_q, lang, limit),
+                )
+            else:
+                cur = conn.execute(
+                    """
+                    SELECT l.*
+                    FROM lexicon_fts f
+                    JOIN lexicon l ON l.id = f.rowid
+                    WHERE lexicon_fts MATCH ?
+                    LIMIT ?
+                    """,
+                    (fts_q, limit),
+                )
+            return [Entry.from_row(r) for r in cur.fetchall()]
+
+        q_low = q.lower()
         lex = self._load_lexicon()
         hits: List[Entry] = []
         buckets = []
@@ -145,7 +224,7 @@ class HmarDictionary:
         for bucket in buckets:
             for rows in bucket.values():
                 for r in rows:
-                    if q in (r.get("definition") or "").lower():
+                    if q_low in (r.get("definition") or "").lower():
                         hits.append(Entry.from_dict(r))
                         if len(hits) >= limit:
                             return hits
@@ -158,8 +237,40 @@ class HmarDictionary:
         verse: Optional[Union[int, str]] = None,
     ) -> Union[Optional[BibleVerse], List[BibleVerse]]:
         """Retrieve a specific verse or all verses in a chapter (e.g., 'JHN', 3, 16)."""
+        code = book_code.upper()
+        if self.use_sqlite:
+            conn = self._get_conn()
+            if verse is not None:
+                row = conn.execute(
+                    "SELECT * FROM verses WHERE book_code = ? AND chapter = ? AND verse = ?",
+                    (code, int(chapter), str(verse)),
+                ).fetchone()
+                if not row:
+                    return None
+                return BibleVerse(
+                    book_code=row["book_code"],
+                    book_name=row["book_name"],
+                    chapter=row["chapter"],
+                    verse=row["verse"],
+                    text=row["text"],
+                )
+            rows = conn.execute(
+                "SELECT * FROM verses WHERE book_code = ? AND chapter = ? ORDER BY id ASC",
+                (code, int(chapter)),
+            ).fetchall()
+            return [
+                BibleVerse(
+                    book_code=r["book_code"],
+                    book_name=r["book_name"],
+                    chapter=r["chapter"],
+                    verse=r["verse"],
+                    text=r["text"],
+                )
+                for r in rows
+            ]
+
         self._load_bible()
-        book = (self._book_index or {}).get(book_code.upper())
+        book = (self._book_index or {}).get(code)
         if not book:
             return None if verse is not None else []
 
@@ -190,14 +301,38 @@ class HmarDictionary:
         return None if verse is not None else []
 
     def search_bible(self, query: str, limit: int = 20) -> List[BibleVerse]:
-        """Search Pathien Lekhabu Inthieng for verses containing `query`."""
-        q = query.strip().lower()
+        """Search Pathien Lekhabu Inthieng for verses containing `query` (FTS5 when SQLite is active)."""
+        q = query.strip()
+        if self.use_sqlite:
+            fts_q = '"' + q.replace('"', '""') + '"'
+            cur = self._get_conn().execute(
+                """
+                SELECT v.*
+                FROM verses_fts f
+                JOIN verses v ON v.id = f.rowid
+                WHERE verses_fts MATCH ?
+                LIMIT ?
+                """,
+                (fts_q, limit),
+            )
+            return [
+                BibleVerse(
+                    book_code=r["book_code"],
+                    book_name=r["book_name"],
+                    chapter=r["chapter"],
+                    verse=r["verse"],
+                    text=r["text"],
+                )
+                for r in cur.fetchall()
+            ]
+
+        q_low = q.lower()
         bible = self._load_bible()
         hits: List[BibleVerse] = []
         for book in bible.get("books", []):
             for ch in book.get("chapters", []):
                 for vk, vt in ch.get("verses", {}).items():
-                    if q in vt.lower():
+                    if q_low in vt.lower():
                         hits.append(
                             BibleVerse(
                                 book_code=book["code"],
@@ -210,6 +345,11 @@ class HmarDictionary:
                         if len(hits) >= limit:
                             return hits
         return hits
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
 
 
 _DEFAULT_INSTANCE: Optional[HmarDictionary] = None
@@ -265,10 +405,7 @@ def translate_word(word: str, direction: str = "auto") -> Dict[str, List[Entry]]
 
 
 def translate_text(text: str, direction: str = "en-to-hmr") -> dict:
-    """Look up matching curated phrases and word-by-word translations for `text`.
-
-    Returns a structured dict with `phrase_matches` and per-token `word_translations`.
-    """
+    """Look up matching curated phrases and word-by-word translations for `text`."""
     d = get_default_dict()
     tokens = re.findall(r"[A-Za-zṭṬâêîôûÂÊÎÔÛ']+", text)
     word_translations = []
@@ -300,8 +437,12 @@ def translate_text(text: str, direction: str = "en-to-hmr") -> dict:
 
 def main_cli() -> None:
     if len(sys.argv) < 2:
-        print("Usage: hmardict <word>")
+        print("Usage: hmardict <word> | hmardict build-db")
         sys.exit(1)
+    if sys.argv[1] == "build-db":
+        stats = build_database()
+        print("Built SQLite database:", json.dumps(stats, indent=2))
+        return
     query = " ".join(sys.argv[1:]).strip()
     res = lookup(query)
     if not res["hmr_to_en"] and not res["en_to_hmr"]:

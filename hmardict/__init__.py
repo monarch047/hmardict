@@ -3,6 +3,7 @@ from .core import (
     Entry,
     HmarDictionary,
     PhraseEntry,
+    build_database,
     en_to_hmr,
     get_default_dict,
     get_grammar_section,
@@ -25,6 +26,7 @@ __all__ = [
     "Entry",
     "HmarDictionary",
     "PhraseEntry",
+    "build_database",
     "en_to_hmr",
     "get_default_dict",
     "get_grammar_section",
@@ -41,4 +43,4 @@ __all__ = [
     "translate_text",
     "translate_word",
 ]
-__version__ = "0.2.0"
+__version__ = "0.3.0"
