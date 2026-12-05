@@ -83,6 +83,31 @@ HMR_SUFFIX_NOTES: Tuple[Tuple[str, str], ...] = (
     ("n", "ergative/contracted (-n)"),
 )
 
+# CIIL Hmar Grammar (1996, Sec. 3.3.6 & 3.3.10) oblique & -k -> -ng future stems
+HMR_OBLIQUE_STEMS: Dict[str, Tuple[str, str]] = {
+    "hrie": ("hriet", "oblique stem of 'hriet' (CIIL Sec. 3.3.10)"),
+    "hrien": ("hriet", "oblique future stem of 'hriet' (CIIL Sec. 3.3.10)"),
+    "hré": ("hriet", "imperative oblique stem of 'hriet' (CIIL Sec. 3.3.10)"),
+    "hre": ("hriet", "oblique stem of 'hriet' (CIIL Sec. 3.3.10)"),
+    "vuo": ("vuok", "oblique stem of 'vuok' (CIIL Sec. 3.3.10)"),
+    "vuon": ("vuok", "oblique future stem of 'vuok' (CIIL Sec. 3.3.10)"),
+    "vaw": ("vuok", "imperative oblique stem of 'vuok' (CIIL Sec. 3.3.10)"),
+    "bie": ("biek", "oblique stem of 'biek' (CIIL Sec. 3.3.10)"),
+    "bien": ("biek", "oblique future stem of 'biek' (CIIL Sec. 3.3.10)"),
+    "be": ("biek", "imperative oblique stem of 'biek' (CIIL Sec. 3.3.10)"),
+    "fâng": ("fâk", "-k -> -ng future stem of 'fâk' (CIIL Sec. 3.3.6)"),
+    "pêng": ("pêk", "-k -> -ng future stem of 'pêk' (CIIL Sec. 3.3.6)"),
+    "lâng": ("lâk", "-k -> -ng future stem of 'lâk' (CIIL Sec. 3.3.6)"),
+    "sieng": ("siek", "-k -> -ng future stem of 'siek' (CIIL Sec. 3.3.6)"),
+    "zieng": ("ziek", "-k -> -ng future stem of 'ziek' (CIIL Sec. 3.3.6)"),
+    "suong": ("suok", "-k -> -ng future stem of 'suok' (CIIL Sec. 3.3.6)"),
+    "thawng": ("thaw", "assertive future -ng of 'thaw'"),
+    "fêng": ("fe", "assertive future -ng of 'fe'"),
+    "hmûng": ("hmu", "assertive future -ng of 'hmu'"),
+    "thawn": ("thaw", "contracted 'thaw ding' (CIIL Sec. 3.3.6)"),
+    "fên": ("fe", "contracted 'fe ding' (CIIL Sec. 3.3.6)"),
+}
+
 POS_MARKER_RE = re.compile(
     r"\((?:vt|vi|v|n|a|adj|adv|prep|conj|pron|interj|pl)\)"
     r"|\b(?:vt|vi|adj|adv|prep|conj|pron|n|v)\.",
@@ -198,9 +223,27 @@ def hmar_stem_candidates(word: str) -> List[Tuple[str, Optional[str]]]:
     if not low:
         return []
     out: List[Tuple[str, Optional[str]]] = [(low, None)]
+    if low in HMR_OBLIQUE_STEMS:
+        out.append(HMR_OBLIQUE_STEMS[low])
+
+    # Coalesced singular causative prefix (kân/în/ân < ka/i/a + in-, CIIL Sec. 3.3.2)
+    for pref in ("kân", "în", "ân"):
+        if low.startswith(pref) and len(low) - len(pref) >= 2:
+            rest = low[len(pref) :]
+            out.append((f"in{rest}", f"coalesced prefix '{pref}' (< {pref[0]} + in-)"))
+            if rest.endswith("tir") and len(rest) > 4:
+                out.append((rest[:-3], f"causative '{pref}-...-tir'"))
+
     for suffix, note in HMR_SUFFIX_NOTES:
         if low.endswith(suffix) and len(low) - len(suffix) >= 2:
             out.append((low[: -len(suffix)], note))
+
+    # General -ng future stem fallback (V + -ng / -k -> -ng)
+    if low.endswith("ng") and len(low) >= 4:
+        base = low[:-2]
+        out.append((base, "assertive future (-ng)"))
+        out.append((base + "k", "-k -> -ng future stem"))
+
     # Handle double-affixed forms such as -tuhai / -hai + -in/-ah
     for outer, outer_note in (("-in", "ergative/instrumental (-in)"), ("-ah", "locative (-ah)")):
         raw_outer = outer[1:]
@@ -732,6 +775,7 @@ def relevant_grammar_hints(text: str, direction: str) -> List[Dict[str, str]]:
     }
     if direction == "en-to-hmr" or (low_tokens & discourse_cues):
         _pick("modern prose")
+        _pick("genre & register")
 
     hints: List[Dict[str, str]] = []
     for title in selected_keys:

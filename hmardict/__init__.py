@@ -1,4 +1,5 @@
 from .core import (
+    VALID_REGISTERS,
     BibleReference,
     BibleVerse,
     Entry,
@@ -16,6 +17,7 @@ from .core import (
     hmr_to_en,
     lint_file,
     lint_hmar_text,
+    lint_jsonl_file,
     lookup,
     phrases,
     search,
@@ -31,6 +33,7 @@ from .core import (
 )
 
 __all__ = [
+    "VALID_REGISTERS",
     "BibleReference",
     "BibleVerse",
     "Entry",
@@ -48,6 +51,7 @@ __all__ = [
     "hmr_to_en",
     "lint_file",
     "lint_hmar_text",
+    "lint_jsonl_file",
     "lookup",
     "phrases",
     "search",

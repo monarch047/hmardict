@@ -44,4 +44,9 @@ hmardict translate --json "Pathienin hnuoi le vân a siem a"
 # Search the Hmar Bible and grammar guide
 hmardict bible "hmangai khawvêl"
 hmardict grammar "word order"
+
+# Machine-enforceable register, morphology, and Mizo-bleed checks (.md, .txt, .jsonl)
+hmardict lint --register formal --strict chapter.md
+hmardict lint --register poetry lyrics.lrc
+hmardict lint --register casual dataset.jsonl
 ```

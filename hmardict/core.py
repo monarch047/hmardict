@@ -24,7 +24,7 @@ from .grammar import (
     phrases,
     search_phrases,
 )
-from .lint import lint_file, lint_hmar_text
+from .lint import VALID_REGISTERS, lint_file, lint_hmar_text, lint_jsonl_file
 from .sentence import (
     BibleReference,
     ProseReference,
@@ -666,7 +666,7 @@ def main_cli() -> None:
             "  hmardict bible <query...>\n"
             "  hmardict prose <query...>\n"
             "  hmardict grammar [section]\n"
-            "  hmardict lint [--json] <file-or-text>\n"
+            "  hmardict lint [--register auto|formal|narrative|poetry|casual] [--strict] [--json] <file-or-text>\n"
             "  hmardict build-db"
         )
         sys.exit(1)
@@ -729,29 +729,48 @@ def main_cli() -> None:
 
     if cmd == "lint":
         as_json = False
+        strict = False
+        register = "auto"
         rest: List[str] = []
-        for a in args[1:]:
+        i = 1
+        while i < len(args):
+            a = args[i]
             if a == "--json":
                 as_json = True
+            elif a == "--strict":
+                strict = True
+            elif a == "--register" and i + 1 < len(args):
+                register = args[i + 1]
+                i += 1
+            elif a.startswith("--register="):
+                register = a.split("=", 1)[1]
             else:
                 rest.append(a)
+            i += 1
         target = " ".join(rest).strip()
         if not target:
-            print("Usage: hmardict lint [--json] <file-or-text>")
+            print("Usage: hmardict lint [--register auto|formal|narrative|poetry|casual] [--strict] [--json] <file-or-text>")
             sys.exit(1)
         p = Path(target)
-        res = lint_file(p) if p.exists() and p.is_file() else lint_hmar_text(target)
+        res = (
+            lint_file(p, register=register)
+            if p.exists() and p.is_file()
+            else lint_hmar_text(target, register=register)
+        )
         if as_json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
-            return
-        st = res["stats"]
-        print(
-            f"Hmar Lint: {st['total_words']} words | "
-            f"{st['diacritic_pct']}% diacritic words | "
-            f"{st['warnings']} warnings | {st['infos']} info notes"
-        )
-        for iss in res["issues"]:
-            print(f"  [{iss['severity'].upper()}] L{iss['line']} ({iss['code']}) {iss['token']}: {iss['message']}")
+        else:
+            st = res["stats"]
+            rec_str = f"{st['records']} records | " if "records" in st else ""
+            print(
+                f"Hmar Lint ({res.get('register', register)}): {rec_str}{st['total_words']} words | "
+                f"{st['diacritic_pct']}% diacritic words | "
+                f"{st['warnings']} warnings | {st['infos']} info notes"
+            )
+            for iss in res["issues"]:
+                print(f"  [{iss['severity'].upper()}] L{iss['line']} ({iss['code']}) {iss['token']}: {iss['message']}")
+        if strict and res["stats"]["warnings"] > 0:
+            sys.exit(2)
         return
 
     if cmd == "grammar":

@@ -178,6 +178,80 @@ class TestHmarDict(unittest.TestCase):
         ).fetchall()
         self.assertGreaterEqual(len(ex_hits), 1)
 
+    def test_mizo_bleeds_vs_shared_hmar_words_and_english_exclusions(self):
+        bleed = "Zirtirtu chun rilru le lo neih tihdanglam pawimawh a hril."
+        res = hmardict.lint_hmar_text(bleed)
+        mizo_toks = {i["token"].lower() for i in res["issues"] if i["code"] == "mizo-leak"}
+        self.assertTrue({"zirtirtu", "rilru", "neih", "tihdanglam", "pawimawh"}.issubset(mizo_toks))
+
+        # Shared valid Hmar words & English 'three' must produce 0 warnings
+        shared = "Lim chu a en zawk a, ringawt el a fawp ta ngawi ngawi a; an chaw nuom bawk a, three."
+        s_res = hmardict.lint_hmar_text(shared)
+        self.assertEqual(s_res["stats"]["warnings"], 0)
+        codes = {i["code"] for i in s_res["issues"]}
+        self.assertNotIn("informal-tr", codes)
+        self.assertIn("context-check", codes)
+
+    def test_morphology_and_register_enforcement(self):
+        # CIIL morphological violations
+        morph_bad = "Thaw nawh rawh; enginehai pahni le pāwl chu fâk a tih."
+        m_res = hmardict.lint_hmar_text(morph_bad, register="formal")
+        m_codes = {i["code"] for i in m_res["issues"]}
+        self.assertIn("imperative-neg-h", m_codes)
+        self.assertIn("numeral-plural-redundancy", m_codes)
+        self.assertIn("stray-macron", m_codes)
+        self.assertIn("k-stem-tih-future", m_codes)
+
+        # Formal register catches sentence-final 'naw' and 'tûr pui', allows 'naw rawh'
+        formal_bad = "Ka hriet naw. Ka tûr pui che."
+        f_res = hmardict.lint_hmar_text(formal_bad, register="formal")
+        f_codes = {i["code"] for i in f_res["issues"]}
+        self.assertIn("register-casual-particle", f_codes)
+        self.assertIn("register-casual-contraction", f_codes)
+
+        formal_ok = "Ṭi naw rawh, ka tuorpui che a ni nawh."
+        self.assertEqual(hmardict.lint_hmar_text(formal_ok, register="formal")["stats"]["warnings"], 0)
+
+        # Poetry register flags dry prose connectors/copulas as info, allows verse forms
+        verse_mixed = "Amiruokchu zân a hung sâwt huna\nHnâwl ngai nawng ka che ding a nih"
+        p_res = hmardict.lint_hmar_text(verse_mixed, register="poetry")
+        self.assertEqual(p_res["stats"]["warnings"], 0)
+        self.assertTrue(any(i["code"] == "register-prose-in-poetry" for i in p_res["issues"]))
+
+        # Casual register allows 'naw' & catches WhatsApp artifact
+        c_res = hmardict.lint_hmar_text("Ka hriet naw.\nWaiting for this message", register="casual")
+        c_codes = [i["code"] for i in c_res["issues"]]
+        self.assertNotIn("register-casual-particle", c_codes)
+        self.assertIn("chat-artifact", c_codes)
+
+    def test_ciil_stemmer_and_cli_strict_jsonl(self):
+        import tempfile
+        from pathlib import Path
+        from hmardict.sentence import hmar_stem_candidates
+
+        cands_fang = dict(hmar_stem_candidates("fâng"))
+        self.assertIn("fâk", cands_fang)
+        cands_hrie = dict(hmar_stem_candidates("hrie"))
+        self.assertIn("hriet", cands_hrie)
+        cands_caus = dict(hmar_stem_candidates("kânfêtir"))
+        self.assertIn("infêtir", cands_caus)
+
+        with tempfile.TemporaryDirectory() as td:
+            jp = Path(td) / "sample.jsonl"
+            jp.write_text('{"hmar": "Zirtir chun rilru a siem."}\n', encoding="utf-8")
+            # Accepts str path as well as Path
+            jres = hmardict.lint_file(str(jp), register="formal")
+            self.assertEqual(jres["stats"]["records"], 1)
+            self.assertEqual(jres["stats"]["invalid_json"], 0)
+            self.assertGreaterEqual(jres["stats"]["warnings"], 2)
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "hmardict.core", "lint", "--register", "formal", "--strict", str(jp)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
