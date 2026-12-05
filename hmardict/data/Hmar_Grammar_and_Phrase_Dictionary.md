@@ -318,3 +318,16 @@ Hmar verbs take a **pre-verbal subject agreement prefix** (`ka`, `i`, `a`, `ei`,
 - **`tûr` vs. `tuor` (and casual `tûr pui`):**
   - **Canonical `tûr`** (`/tu:r/`, long vowel): (1) *poison, venom* (*rûl tûr*, *thina tûr*, *tûr nei*), or (2) *strong, pungent potency* (as of spirits/liquor). *(Note: Mizo uses `tûr`/`tur` as a future/purpose marker where Hmar uses **`ding` / `dingin`**.)*
   - **Colloquial contraction of `tuor`:** In casual spoken/chat Hmar, **`tuor`** (*suffer, endure*, 171 Bible hits) is often shortened phonetically to **`tûr`**—for example, casual **`ka tûr pui che`** (*"I feel your suffering / I'm suffering with you"*). In standard written Hmar, always write **`tuor`** and **`tuorpui`** (*suffer with, sympathize*, 9 Bible hits).
+
+---
+
+## 10. Genre & Register Sentence Patterns (Books, Literature, Poetry, Casual)
+
+*Empirical register benchmarks measured across `Range` (110.6k words), `Ruongtui Reader` (20.9k words), `HMARCLBSI` Poetry (`PSA`/`PRO`/`SNG`, 71.5k words), `Siar Lêra` lyrics, and anonymized casual Hmar chat (89.5k words).*
+
+| Register | Avg Sent Len | Signature Frames (USE) | Forms to AVOID |
+|---|---:|---|---|
+| **Formal Books & Non-Fiction** | **~22.7 words** | `[Time/Cause] -> [Subj-in] -> [Obj] -> [Verb]`; `a ni nawh`; `naw rawh`; `ding a nih`; `ta nawh`; `amanih`; `suk-` (adj) vs `in-...-tir` (verb); `... lei ni loin, ... lei chau a nih` | Left-to-right English relative calques; prophetic `-ng + tih` in ordinary prose; `-hai` after numerals; Mizo leaks (`chuan`, `tawh`, `tur`, `hriat`, `thawmhnaw`); `tr`/`o` ASCII clusters |
+| **Literature & Storytelling** | **~17.7 words** | `Tienlai ... hlak an ni a`; `Chu zo chun`; `[Clause] phing leh`; `... hlak a nih` / `... el ta a`; `a + [Adj/Verb] + -zie`; vivid ideophones (`buon buon`, `zat zat`, `vung vung`, `thên thên`, `chêl chûl`, `duol duol`) | Overuse of dry academic connectors (`chuleiin`, `nisienlakhawm`); flattening reduplicatives into bare verbs |
+| **Poetry & Song Lyrics** | **~17.3 words** | Poetic endings (`ing e`, `ini e`, `-ng + ka che / nawng ka che / naw ni che`); contracted `di'n`; `Aw ...` vocatives; `ang` similes; 2-line I-Thou parallelism (`chu`, `ka`/`i`/`mi`); compact `... huna` / `... hma chu` | Dry prose connectors (`amiruokchu`, `chuleiin`, `nisienlakhawm`, `chuongchun`), analytical `... ding a nih` / `... a ni nawh`, or raw English jargon |
+| **Casual Reading & Chat** | **~15.3 words** | Short turns; high inclusive `ei`; softer `naw` / `raw`; `am` questions; `hih`/`khah`, `dam`, `leh`, `el`/`met`; natural English code-switching (`train-a`) | Stiff sermon/essay syntax inside dialogue; in edited casual print/SFT, fix raw typos (`tr`/`o`, `em` for `am`, colloquial `tûr` -> `tuor`) |
