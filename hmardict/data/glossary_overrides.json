@@ -1,0 +1,38 @@
+{
+  "tool": {
+    "hmar": ["hmangruo"],
+    "pos": "noun",
+    "status": "verified",
+    "note": "Prefer hmangruo (tool/instrument, EXO 30:27) over hriemhrei (weapon/arms)."
+  },
+  "general": {
+    "hmar": ["bîk nei lo", "narân"],
+    "pos": "adjective",
+    "status": "verified",
+    "note": "General / non-specialized (vs. bîk = specialized)."
+  },
+  "special": {
+    "hmar": ["bîk"],
+    "pos": "adjective",
+    "status": "verified",
+    "note": "Specialized / specific."
+  },
+  "range": {
+    "hmar": ["zauna", "hrietna zau"],
+    "pos": "noun",
+    "status": "verified",
+    "note": "User-approved single-word title/concept for breadth/range (from zau + -na, ISA 54:2)."
+  },
+  "balance": {
+    "hmar": ["ngîr nghet", "inbûktâwk"],
+    "pos": "verb",
+    "status": "verified",
+    "note": "For physical balance (e.g., standing steady), prefer visual phrasing like 'tlu loin ngîr nghet' over scale-based 'inbûktâwk'."
+  },
+  "high chair": {
+    "hmar": ["ṭhungna insâng"],
+    "pos": "noun",
+    "status": "verified",
+    "note": "Use clear natural Hmar 'ṭhungna insâng' rather than keeping simple English 'high chair'."
+  }
+}

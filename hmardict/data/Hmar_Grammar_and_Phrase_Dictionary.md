@@ -61,6 +61,7 @@ Hmar verbs take a **pre-verbal subject agreement prefix** (`ka`, `i`, `a`, `ei`,
 - **mi**: 1st-person object (*me / us*) — *mi pe la* ("give us", MAT 6:11), *mi ngaidamla* ("forgive us", MAT 6:12), *a mi sukhrâttu* ("who strengthens me", PHP 4:13).
 - **che / cheu**: 2nd-person sg./pl. object (*you*) — *a pêk che* ("gives you", EXO 20:12), *an hal cheu a* ("they revile you", MAT 5:11).
 - **tûkhawm ... (chu)**: *whoever / anyone who* — *tûkhawm a ring taphawt chu* (JHN 3:16).
+- **ieng ang ... khawm**: *whatsoever / of whatever kind* — *inthiengnawna ieng ang khawm* (LEV 5:3), *Ieng ang hmangruo khawm thil iengkim thawthei a um nawh* ("No tool of any kind can do everything").
 - **iengkim**: *everything / all things* — *iengkim a tuor hrâm hrâm a* (1CO 13:7).
 - **po po**: *all / whole* — *i lungril po poin* ("with all your heart", PRO 3:5).
 
@@ -109,6 +110,16 @@ Hmar verbs take a **pre-verbal subject agreement prefix** (`ka`, `i`, `a`, `ei`,
   - **rawh** (singular command): *chawimawi rawh* ("honor", EXO 20:12)
   - **raw se** (3rd-person jussive *"let..."*): *Var hung um raw se* ("Let there be light", GEN 1:3)
   - **la** (softened request/conditional imperative): *mi pe la* ("give us", MAT 6:11), *ring la* ("trust", PRO 3:5)
+
+### Person-Marking & Future Tense Alternations *(verified from PMST-Hmar `0012`)*
+- **Uncertain vs. Certain Future:**
+  - *Uncertain / general future (`[SubjPrefix] + Verb + ding`):* `ka fe ding` ("I will/am to go"), `kan fe ding` (1pl.excl), `ei fe ding` (1pl.incl).
+  - *Certain / assertive future (`Verb-ng + [SubjPrefix] + tih`):* `fêng ka tih` ("I shall certainly go"), `fêng kan tih` (1pl.excl), `fêng ei tih` (1pl.incl), `hmûng in tih` ("you pl. shall find", MAT 7:7).
+- **Emphatic Future Negation (`Verb + naw + ning / mei nih / ti nih / ti niu`):**
+  - 1st sg: `fe naw ning` ("I certainly won't go"); 1st pl.incl: `fe naw mei nih` ("we certainly won't"); 2nd sg: `fe naw ti nih`; 2nd pl: `fe naw ti niu`; 3rd person: `... naw nih / ... ngai naw mei nih` (*Ruongtui Reader*, p. 21).
+- **Asymmetric Object Clitic Order (1st vs. 2nd Person):**
+  - **1st-person object `mi` precedes the verb:** `[SubjPrefix] + mi + Verb` (`i mi hmu` = "you see me/us", `a mi sukhrâttu` = "who strengthens me", PHP 4:13).
+  - **2nd-person object `che / cheu` follows the verb (and `ding`/`tih`):** `[SubjPrefix] + Verb + (ding) + che/cheu` (`ka hmu che` = "I see you", `ka hmu ding che`, `hmûng ka ti che`).
 
 ---
 
@@ -199,6 +210,7 @@ Hmar verbs take a **pre-verbal subject agreement prefix** (`ka`, `i`, `a`, `ei`,
 | Heart / Mind | **lungril / lungvar** | — | PRO 3:5, MAT 22:37 |
 | Face | **hmêl** | /mhe:l/ | REV 22:4 |
 | Name | **hming** | /mhing/ | PSA 23:3, REV 22:4 |
+| Tool / Instrument | **hmangruo** | — | EXO 30:27 |
 
 ### C. Qualities, Virtues & Abstract Nouns
 | English | Hmar | Pronunciation (IPA) | Corpus Reference |
@@ -273,3 +285,36 @@ Hmar verbs take a **pre-verbal subject agreement prefix** (`ka`, `i`, `a`, `ei`,
 | I can do all things through Christ who strengthens me | **A mi sukhrâttu Krista zâra chun iengkim ka thaw thei a nih** | PHP 4:13 |
 | Love is patient, love is kind | **Hmangaina chu a dawthei a, ngil a nei a** | 1CO 13:4 |
 | The greatest of these is love | **A hi poa a ropuitak chu hmangaina hi a nih** | 1CO 13:13 |
+
+---
+
+## 9. Modern Prose Discourse Connectors & Clause Templates *(Ruongtui Reader)*
+
+*Extracted from 7 digitized canonical Hmar texts (~21,118 words across folklore, travel narrative, biography, reflective essays, and customary law).*
+
+### A. Clause-Chaining & Narrative Flow
+| Function | Hmar Frame | Example / Pattern |
+|---|---|---|
+| **Simultaneous action ("While doing X...")** | `Chuonga [clause] lai chun, ...` / `[Verb] lai zingin, ...` | *Chuonga lâwm hril thei ruollovin ka ngîr zing lai chun...* ("While I stood there with unspeakable joy...") |
+| **Sequential completion ("After doing X...")** | `[Verb] zo hnungin, ...` / `[Clause] hnunga chun, ...` | *Damdawi a hung inchûk zo hnung, kum 1937 khan...* ("After completing his medical studies, in 1937...") |
+| **Immediate trigger ("As soon as / When...")** | `[Clause] phing leh / phingleh, ...` / `[Clause] charin, ...` | *Îmû intuo ka hang tum charin ka lungrilah thil pakhat a hung lût a.* ("Just as I tried to fall asleep, one thought entered my mind.") |
+| **Causal ("Because / Since...")** | `[Clause] leiin, ...` / `[Clause] lei kha a lo ni a.` | *...lamtung rinum ka lo hraw hmasa hlak lei kha a lo ni a.* ("...it was because I had first walked the hard uphill path.") |
+| **Purpose ("In order to / So that...")** | `[Verb] theina dingin, ...` / `[Noun/Verb] dingin, ...` | *...lekhathiem an hung suok ṭuk ṭuk theina dingin...* ("...so that scholars might emerge in numbers...") |
+| **Concessive ("Although / Even though...")** | `[Clause] sienkhawm, ...` / `Nisienlakhawm, ...` / `Amiruokchu, ...` | *A damsûng kum hi sâwt naw sienkhawm, a thilthaw hi a tam a.* ("Although his years of life were not long, his deeds were many.") |
+| **Contrastive ("Not A, but B")** | `... lei ni loin, ... lei chau a nih.` / `... ruok chu ...` | *...i mi chawimawi nuom lei ni loin, nangma'n lâwn inrimna i pumpel nuom lei chau a nih.* |
+
+### B. Nominalization, Reported Speech & Loanword Integration
+- **Abstract noun / quality clauses (`a + [Adj/Verb] + -zie`):** `a hlutzie` (*its value*), `an ropuizie` (*their greatness*), `a ṭangkaizie` (*its usefulness*), `a nizie` (*the fact that it is / its nature*).
+- **Manner / method (`[Verb] + dân`):** `a khawsak dân` (*how they live*), `hmang dân` (*how to use*), `ro inrêlbâwl dân` (*how governance is administered*).
+- **Equative explanation (`... ti hi a nih` / `... a lo ni zing el`):** wraps a long explanation cleanly into a single balanced SOV sentence.
+- **Direct & indirect reporting:** `"[Quote]" tiin a dawn a` (*replied saying "..."*), `... tia hriet a nih` (*is known as ...*), `... nia hril a nih` (*is said to be ...*).
+- **Technical & modern English loan integration:** Keep specialized modern terms in English and attach standard Hmar suffixes with or without hyphens: `-hai` (plural: `nutritionist-hai`), `-in` (ergative/instrumental), `-ah` (locative: `Calcutta University-a inthawkin`), or postpositions (`balance of nature dân`, `class room sûnga`).
+
+### C. Lexical Sense Disambiguation & Casual Contractions *(Verified in `hmardict` & `HMARCLBSI`)*
+- **`nawr` vs. `tur` vs. `nam`:**
+  - **`nawr`** (`/nor/`): push forward (*hmatieng an nawr pei*), make a demand (*hotuhai ngên*), or press/urge someone's will; **`nawr lui` / `nawrlui`** = *compel, coerce, be pushy* (`nawrluina` = coercion/pressure). *(Watch out for lookalikes `inawr` = hunchback/carrying a child, and `nawr nawr` = fluttering in the wind.)*
+  - **`tur`** (`/tur/`, short vowel): hurry, hasten, or prompt/provoke someone (*tur inhmaw*, *tur sek*; Gen 19:15 *"Lota chu an tur a"*).
+  - **`nam`**: physical push/shove/jostle (*mipui innêk*).
+- **`tûr` vs. `tuor` (and casual `tûr pui`):**
+  - **Canonical `tûr`** (`/tu:r/`, long vowel): (1) *poison, venom* (*rûl tûr*, *thina tûr*, *tûr nei*), or (2) *strong, pungent potency* (as of spirits/liquor). *(Note: Mizo uses `tûr`/`tur` as a future/purpose marker where Hmar uses **`ding` / `dingin`**.)*
+  - **Colloquial contraction of `tuor`:** In casual spoken/chat Hmar, **`tuor`** (*suffer, endure*, 171 Bible hits) is often shortened phonetically to **`tûr`**—for example, casual **`ka tûr pui che`** (*"I feel your suffering / I'm suffering with you"*). In standard written Hmar, always write **`tuor`** and **`tuorpui`** (*suffer with, sympathize*, 9 Bible hits).

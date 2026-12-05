@@ -4,11 +4,18 @@ import json
 import re
 import sqlite3
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Sequence, Union
 
-from .db import DEFAULT_BIBLE_PATH, DEFAULT_DB_PATH, DEFAULT_LEXICON_PATH, build_database
+from .db import (
+    DEFAULT_BIBLE_PATH,
+    DEFAULT_DB_PATH,
+    DEFAULT_LEXICON_PATH,
+    DEFAULT_PROSE_DIR,
+    build_database,
+    load_prose_passages,
+)
 from .grammar import (
     PhraseEntry,
     get_grammar_section,
@@ -16,6 +23,15 @@ from .grammar import (
     grammar_sections,
     phrases,
     search_phrases,
+)
+from .lint import lint_file, lint_hmar_text
+from .sentence import (
+    BibleReference,
+    ProseReference,
+    find_bible_references,
+    find_prose_references,
+    tokenize as _tokenize_sentence,
+    translate_sentence as _translate_sentence,
 )
 
 
@@ -71,6 +87,35 @@ class BibleVerse:
         return f"{self.book_code} {self.chapter}:{self.verse}"
 
 
+@dataclass(frozen=True)
+class ProsePassage:
+    """A modern canonical Hmar prose passage from Ruongtui Reader."""
+
+    source: str
+    doc_id: str
+    title: str
+    author: str
+    section: str
+    paragraph_idx: int
+    text: str
+
+    @property
+    def ref(self) -> str:
+        return f"{self.doc_id}:{self.paragraph_idx}"
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "ProsePassage":
+        return cls(
+            source=row["source"],
+            doc_id=row["doc_id"],
+            title=row["title"],
+            author=row["author"] or "",
+            section=row["section"],
+            paragraph_idx=int(row["paragraph_idx"]),
+            text=row["text"],
+        )
+
+
 class HmarDictionary:
     """Offline Hmar <-> English dictionary and Bible corpus interface (SQLite + JSON fallback)."""
 
@@ -84,17 +129,44 @@ class HmarDictionary:
         self.db_path = Path(db_path)
         self.lexicon_path = Path(lexicon_path)
         self.bible_path = Path(bible_path)
+        self.prose_dir = Path(DEFAULT_PROSE_DIR)
         self.use_sqlite = use_sqlite and self.db_path.exists()
         self._conn: Optional[sqlite3.Connection] = None
         self._lexicon: Optional[dict] = None
         self._bible: Optional[dict] = None
         self._book_index: Optional[Dict[str, dict]] = None
+        self._prose: Optional[List[ProsePassage]] = None
 
     def _get_conn(self) -> sqlite3.Connection:
         if self._conn is None:
             self._conn = sqlite3.connect(str(self.db_path))
             self._conn.row_factory = sqlite3.Row
         return self._conn
+
+    def _has_table(self, name: str) -> bool:
+        if not self.use_sqlite:
+            return False
+        row = self._get_conn().execute(
+            "SELECT 1 FROM sqlite_master WHERE name = ? LIMIT 1",
+            (name,),
+        ).fetchone()
+        return row is not None
+
+    def _load_prose(self) -> List[ProsePassage]:
+        if self._prose is None:
+            self._prose = [
+                ProsePassage(
+                    source=src,
+                    doc_id=doc_id,
+                    title=title,
+                    author=author,
+                    section=section,
+                    paragraph_idx=p_idx,
+                    text=text,
+                )
+                for src, doc_id, title, author, section, p_idx, text in load_prose_passages(self.prose_dir)
+            ]
+        return self._prose
 
     def _load_lexicon(self) -> dict:
         if self._lexicon is None:
@@ -103,7 +175,10 @@ class HmarDictionary:
 
     def _load_bible(self) -> dict:
         if self._bible is None:
-            self._bible = json.loads(self.bible_path.read_text(encoding="utf-8"))
+            path = self.bible_path
+            if not path.exists():
+                path = Path(__file__).resolve().parent / "data" / "hmar_reference_extract.json"
+            self._bible = json.loads(path.read_text(encoding="utf-8"))
             self._book_index = {b["code"]: b for b in self._bible.get("books", [])}
         return self._bible
 
@@ -301,8 +376,10 @@ class HmarDictionary:
         return None if verse is not None else []
 
     def search_bible(self, query: str, limit: int = 20) -> List[BibleVerse]:
-        """Search Pathien Lekhabu Inthieng for verses containing `query` (FTS5 when SQLite is active)."""
+        """Search Pathien Lekhabu Inthieng for verses matching `query` (exact phrase, then multi-term)."""
         q = query.strip()
+        if not q:
+            return []
         if self.use_sqlite:
             fts_q = '"' + q.replace('"', '""') + '"'
             cur = self._get_conn().execute(
@@ -315,7 +392,7 @@ class HmarDictionary:
                 """,
                 (fts_q, limit),
             )
-            return [
+            hits = [
                 BibleVerse(
                     book_code=r["book_code"],
                     book_name=r["book_name"],
@@ -325,6 +402,12 @@ class HmarDictionary:
                 )
                 for r in cur.fetchall()
             ]
+            if hits:
+                return hits
+            tokens = _tokenize_sentence(q)
+            if len(tokens) > 1:
+                return [r.verse for r in find_bible_references(self, [(t, [t]) for t in tokens], limit=limit)]
+            return []
 
         q_low = q.lower()
         bible = self._load_bible()
@@ -344,7 +427,93 @@ class HmarDictionary:
                         )
                         if len(hits) >= limit:
                             return hits
+        for ex in bible.get("excerpts", []):
+            if q_low in ex.get("text", "").lower():
+                hits.append(
+                    BibleVerse(
+                        book_code=ex["book_code"],
+                        book_name=ex["book_name"],
+                        chapter=int(ex["chapter"]),
+                        verse=str(ex["verse"]),
+                        text=ex["text"],
+                    )
+                )
+                if len(hits) >= limit:
+                    return hits
+        if not hits:
+            tokens = _tokenize_sentence(q)
+            if len(tokens) > 1:
+                return [r.verse for r in find_bible_references(self, [(t, [t]) for t in tokens], limit=limit)]
         return hits
+
+    def search_bible_terms(
+        self,
+        terms: Sequence[str],
+        limit: int = 10,
+    ) -> List[BibleReference]:
+        """Search the Hmar Bible for verses matching a list of Hmar terms."""
+        groups = [(t, [t]) for t in terms if t.strip()]
+        return find_bible_references(self, groups, limit=limit)
+
+    def search_prose(self, query: str, limit: int = 10) -> List[ProsePassage]:
+        """Search modern canonical Hmar prose passages (Ruongtui Reader)."""
+        q = query.strip()
+        if not q:
+            return []
+        if self.use_sqlite and self._has_table("prose_fts"):
+            fts_q = '"' + q.replace('"', '""') + '"'
+            cur = self._get_conn().execute(
+                """
+                SELECT p.*
+                FROM prose_fts f
+                JOIN prose_passages p ON p.id = f.rowid
+                WHERE prose_fts MATCH ?
+                LIMIT ?
+                """,
+                (fts_q, limit),
+            )
+            hits = [ProsePassage.from_row(r) for r in cur.fetchall()]
+            if hits:
+                return hits
+            tokens = _tokenize_sentence(q)
+            if len(tokens) > 1:
+                return [r.passage for r in find_prose_references(self, [(t, [t]) for t in tokens], limit=limit)]
+            return []
+
+        q_low = q.lower()
+        hits = [p for p in self._load_prose() if q_low in p.text.lower()][:limit]
+        if not hits:
+            tokens = _tokenize_sentence(q)
+            if len(tokens) > 1:
+                return [r.passage for r in find_prose_references(self, [(t, [t]) for t in tokens], limit=limit)]
+        return hits
+
+    def search_prose_terms(
+        self,
+        terms: Sequence[str],
+        limit: int = 10,
+    ) -> List[ProseReference]:
+        """Search modern canonical Hmar prose for passages matching Hmar terms."""
+        groups = [(t, [t]) for t in terms if t.strip()]
+        return find_prose_references(self, groups, limit=limit)
+
+    def translate_sentence(
+        self,
+        text: str,
+        direction: str = "auto",
+        bible_limit: int = 5,
+        phrase_limit: int = 5,
+        prose_limit: int = 4,
+    ) -> dict:
+        """Analyze and translate a full sentence using the Hmar Bible, modern prose, lexicon, and grammar."""
+        return _translate_sentence(
+            self,
+            text,
+            direction=direction,
+            bible_limit=bible_limit,
+            phrase_limit=phrase_limit,
+            prose_limit=prose_limit,
+        )
 
     def close(self) -> None:
         if self._conn is not None:
@@ -394,6 +563,18 @@ def search_bible(query: str, limit: int = 20) -> List[BibleVerse]:
     return get_default_dict().search_bible(query, limit=limit)
 
 
+def search_bible_terms(terms: Sequence[str], limit: int = 10) -> List[BibleReference]:
+    return get_default_dict().search_bible_terms(terms, limit=limit)
+
+
+def search_prose(query: str, limit: int = 10) -> List[ProsePassage]:
+    return get_default_dict().search_prose(query, limit=limit)
+
+
+def search_prose_terms(terms: Sequence[str], limit: int = 10) -> List[ProseReference]:
+    return get_default_dict().search_prose_terms(terms, limit=limit)
+
+
 def translate_word(word: str, direction: str = "auto") -> Dict[str, List[Entry]]:
     """Translate a single word ('en', 'hmr', or 'auto' for both directions)."""
     d = get_default_dict()
@@ -404,46 +585,186 @@ def translate_word(word: str, direction: str = "auto") -> Dict[str, List[Entry]]
     return d.lookup(word)
 
 
-def translate_text(text: str, direction: str = "en-to-hmr") -> dict:
-    """Look up matching curated phrases and word-by-word translations for `text`."""
-    d = get_default_dict()
-    tokens = re.findall(r"[A-Za-zṭṬâêîôûÂÊÎÔÛ']+", text)
-    word_translations = []
-    for tok in tokens:
-        key = tok.lower()
-        entries = d.en_to_hmr(key) if direction == "en-to-hmr" else d.hmr_to_en(key)
-        word_translations.append(
-            {
-                "token": tok,
-                "entries": [
-                    {
-                        "word": e.word,
-                        "definition": e.definition,
-                        "pos": e.pos,
-                        "pronunciation": e.pronunciation,
-                        "source": e.source,
-                    }
-                    for e in entries
-                ],
-            }
-        )
-    return {
-        "input": text,
-        "direction": direction,
-        "phrase_matches": search_phrases(text, limit=5),
-        "word_translations": word_translations,
-    }
+def translate_sentence(
+    text: str,
+    direction: str = "auto",
+    bible_limit: int = 5,
+    phrase_limit: int = 5,
+    prose_limit: int = 4,
+) -> dict:
+    """Analyze a full sentence with Bible/modern-prose references, phrase matches, word glosses, and grammar hints."""
+    return get_default_dict().translate_sentence(
+        text,
+        direction=direction,
+        bible_limit=bible_limit,
+        phrase_limit=phrase_limit,
+        prose_limit=prose_limit,
+    )
+
+
+def translate_text(
+    text: str,
+    direction: str = "en-to-hmr",
+    bible_limit: int = 5,
+) -> dict:
+    """Translate `text` with phrase matches, word-by-word translations, and Bible references."""
+    return translate_sentence(text, direction=direction, bible_limit=bible_limit)
+
+
+def _json_ready(payload: dict) -> dict:
+    out = dict(payload)
+    out["phrase_matches"] = [asdict(p) for p in payload.get("phrase_matches", [])]
+    return out
+
+
+def _print_sentence_result(res: dict) -> None:
+    print(f"=== Sentence Analysis ({res['direction']}) ===")
+    print(f"Input: {res['input']}")
+    if res["bible_references"]:
+        print("\n-- Hmar Bible References (Pathien Lekhabu Inthieng) --")
+        for ref in res["bible_references"]:
+            matched = ", ".join(ref["matched_terms"])
+            print(f"  [{ref['ref']}] {ref['text']}")
+            if matched:
+                print(f"    matched: {matched}")
+    if res.get("prose_references"):
+        print("\n-- Modern Hmar Prose References (Ruongtui Reader) --")
+        for ref in res["prose_references"]:
+            matched = ", ".join(ref["matched_terms"])
+            snippet = ref["text"] if len(ref["text"]) <= 220 else ref["text"][:217] + "..."
+            print(f"  [{ref['title']} | {ref['ref']}] {snippet}")
+            if matched:
+                print(f"    matched: {matched}")
+    if res["phrase_matches"]:
+        print("\n-- Curated Phrases --")
+        for p in res["phrase_matches"]:
+            ref = f" ({p.reference})" if p.reference else ""
+            print(f"  - {p.english} -> {p.hmar}{ref}")
+    print("\n-- Word-by-Word Lexicon --")
+    for item in res["word_translations"]:
+        tok = item["token"]
+        note = f" [{item['affix_note']}]" if item.get("affix_note") else ""
+        if not item["entries"]:
+            print(f"  - {tok}{note}: (no direct lexicon entry)")
+            continue
+        top = item["entries"][0]
+        ipa = f" {top['pronunciation']}" if top.get("pronunciation") else ""
+        print(f"  - {tok}{note} -> {top['definition']}{ipa}")
+    if res.get("grammar_hints"):
+        print("\n-- Relevant Grammar Sections --")
+        for g in res["grammar_hints"]:
+            print(f"  * {g['section']}")
 
 
 def main_cli() -> None:
-    if len(sys.argv) < 2:
-        print("Usage: hmardict <word> | hmardict build-db")
+    args = sys.argv[1:]
+    if not args:
+        print(
+            "Usage:\n"
+            "  hmardict <word>\n"
+            "  hmardict translate [--en|--hmr|--json] <sentence...>\n"
+            "  hmardict bible <query...>\n"
+            "  hmardict prose <query...>\n"
+            "  hmardict grammar [section]\n"
+            "  hmardict lint [--json] <file-or-text>\n"
+            "  hmardict build-db"
+        )
         sys.exit(1)
-    if sys.argv[1] == "build-db":
+
+    cmd = args[0]
+    if cmd == "build-db":
         stats = build_database()
         print("Built SQLite database:", json.dumps(stats, indent=2))
         return
-    query = " ".join(sys.argv[1:]).strip()
+
+    if cmd in ("translate", "sentence"):
+        direction = "auto"
+        as_json = False
+        rest: List[str] = []
+        for a in args[1:]:
+            if a == "--en":
+                direction = "en-to-hmr"
+            elif a == "--hmr":
+                direction = "hmr-to-en"
+            elif a == "--json":
+                as_json = True
+            else:
+                rest.append(a)
+        text = " ".join(rest).strip()
+        if not text:
+            print("Usage: hmardict translate [--en|--hmr|--json] <sentence...>")
+            sys.exit(1)
+        res = translate_sentence(text, direction=direction)
+        if as_json:
+            print(json.dumps(_json_ready(res), ensure_ascii=False, indent=2))
+        else:
+            _print_sentence_result(res)
+        return
+
+    if cmd == "bible":
+        query = " ".join(args[1:]).strip()
+        if not query:
+            print("Usage: hmardict bible <query...>")
+            sys.exit(1)
+        hits = search_bible(query, limit=10)
+        if not hits:
+            print(f"No Bible verses found for '{query}'.")
+            return
+        for v in hits:
+            print(f"[{v.ref}] {v.text}")
+        return
+
+    if cmd == "prose":
+        query = " ".join(args[1:]).strip()
+        if not query:
+            print("Usage: hmardict prose <query...>")
+            sys.exit(1)
+        hits = search_prose(query, limit=8)
+        if not hits:
+            print(f"No modern prose passages found for '{query}'.")
+            return
+        for p in hits:
+            print(f"[{p.title} | {p.ref}] {p.text}")
+        return
+
+    if cmd == "lint":
+        as_json = False
+        rest: List[str] = []
+        for a in args[1:]:
+            if a == "--json":
+                as_json = True
+            else:
+                rest.append(a)
+        target = " ".join(rest).strip()
+        if not target:
+            print("Usage: hmardict lint [--json] <file-or-text>")
+            sys.exit(1)
+        p = Path(target)
+        res = lint_file(p) if p.exists() and p.is_file() else lint_hmar_text(target)
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return
+        st = res["stats"]
+        print(
+            f"Hmar Lint: {st['total_words']} words | "
+            f"{st['diacritic_pct']}% diacritic words | "
+            f"{st['warnings']} warnings | {st['infos']} info notes"
+        )
+        for iss in res["issues"]:
+            print(f"  [{iss['severity'].upper()}] L{iss['line']} ({iss['code']}) {iss['token']}: {iss['message']}")
+        return
+
+    if cmd == "grammar":
+        query = " ".join(args[1:]).strip()
+        if not query:
+            for title in grammar_sections():
+                print(f"- {title}")
+            return
+        sec = get_grammar_section(query)
+        print(sec if sec else f"No grammar section matching '{query}'.")
+        return
+
+    query = " ".join(args).strip()
     res = lookup(query)
     if not res["hmr_to_en"] and not res["en_to_hmr"]:
         partial = search(query, limit=10)
@@ -464,3 +785,7 @@ def main_cli() -> None:
         for e in res["en_to_hmr"]:
             pos = f" ({e.pos})" if e.pos else ""
             print(f"- {e.word}{pos}: {e.definition} [{e.source}]")
+
+
+if __name__ == "__main__":
+    main_cli()

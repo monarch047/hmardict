@@ -24,4 +24,24 @@ for v in hmardict.search_bible("sukhrât", limit=3):
 
 # Fetch a specific verse
 print(hmardict.get_verse("JHN", 3, 16))
+
+# Translate/analyze a full sentence using the Hmar Bible, lexicon, and grammar as reference
+res = hmardict.translate_sentence("God loves the world")
+for ref in res["bible_references"]:
+    print(ref["ref"], "->", ref["text"])
+```
+
+## CLI Usage
+
+```bash
+# Single word lookup
+hmardict hmangai
+
+# Full sentence translation with Hmar Bible references
+hmardict translate "God loves the world"
+hmardict translate --json "Pathienin hnuoi le vân a siem a"
+
+# Search the Hmar Bible and grammar guide
+hmardict bible "hmangai khawvêl"
+hmardict grammar "word order"
 ```
