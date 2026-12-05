@@ -514,13 +514,19 @@ def lint_hmar_text(
 
 
 def _extract_jsonl_texts(obj: dict) -> List[str]:
-    """Extract Hmar text fields from common dataset JSONL schemas."""
+    """Extract Hmar text fields from common dataset JSONL schemas (incl. Google SMOL)."""
     texts: List[str] = []
     if isinstance(obj.get("hmar_orthography"), str):
         texts.append(obj["hmar_orthography"])
     if isinstance(obj.get("hmar"), str):
         texts.append(obj["hmar"])
-    if isinstance(obj.get("tl"), str):
+    if isinstance(obj.get("trg"), str) and obj.get("trg"):
+        texts.append(obj["trg"])
+    if isinstance(obj.get("trgs"), list) and obj.get("is_source_orig", True) is True:
+        texts.extend(t for t in obj["trgs"] if isinstance(t, str) and t)
+    if obj.get("is_source_orig") is False and isinstance(obj.get("src"), str) and obj.get("src"):
+        texts.append(obj["src"])
+    if isinstance(obj.get("tl"), str) and obj.get("tl") != "hmr":
         texts.append(obj["tl"])
     if isinstance(obj.get("text"), str):
         texts.append(obj["text"])
