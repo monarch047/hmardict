@@ -252,6 +252,74 @@ class TestHmarDict(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 2)
 
+    def test_agent_rag_verify_and_mcp_server(self):
+        from hmardict.mcp_server import handle_request
+
+        g_refs = hmardict.search_grammar_reference("tone", limit=3)
+        self.assertGreaterEqual(len(g_refs), 1)
+        g_exs = hmardict.search_grammar_examples("school", limit=3)
+        self.assertGreaterEqual(len(g_exs), 1)
+
+        rag = hmardict.agent_rag("Knowledge and patience in school", direction="en-to-hmr", register="formal")
+        self.assertEqual(rag["register"], "formal")
+        self.assertIn("register_profile", rag)
+        self.assertIn("prompt_context", rag)
+        self.assertIn("Hmar Grounding Context", rag["prompt_context"])
+        self.assertGreaterEqual(len(rag["prose_references"]), 1)
+        self.assertGreaterEqual(len(rag["grammar_examples"]), 1)
+
+        bad_v = hmardict.verify_draft("Zirtir chun rilru a siem.", register="formal")
+        self.assertFalse(bad_v["passed"])
+        self.assertGreaterEqual(len(bad_v["actionable_fixes"]), 2)
+        ok_v = hmardict.verify_draft("Inchûktirtu chun lungril a siem.", register="formal")
+        self.assertTrue(ok_v["passed"])
+
+        # CLI rag --json
+        proc = subprocess.run(
+            [sys.executable, "-m", "hmardict.core", "rag", "--register", "formal", "--json", "love truth"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        cli_rag = json.loads(proc.stdout)
+        self.assertEqual(cli_rag["register"], "formal")
+        self.assertIn("prompt_context", cli_rag)
+
+        # MCP JSON-RPC dispatch
+        init_resp = handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "hmardict-rag")
+
+        tools_resp = handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        tool_names = {t["name"] for t in tools_resp["result"]["tools"]}
+        self.assertEqual(tool_names, {"hmar_rag_ground", "hmar_lookup", "hmar_search_corpora", "hmar_verify_draft"})
+
+        rag_call = handle_request({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "hmar_rag_ground", "arguments": {"query": "love", "register": "poetry"}},
+        })
+        self.assertFalse(rag_call["result"]["isError"])
+        rag_payload = json.loads(rag_call["result"]["content"][0]["text"])
+        self.assertEqual(rag_payload["register"], "poetry")
+
+        ver_call = handle_request({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {"name": "hmar_verify_draft", "arguments": {"text": "Zirtir a hung.", "register": "formal"}},
+        })
+        ver_payload = json.loads(ver_call["result"]["content"][0]["text"])
+        self.assertFalse(ver_payload["passed"])
+
+        res_read = handle_request({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "resources/read",
+            "params": {"uri": "hmar://glossary/overrides"},
+        })
+        self.assertIn("hmangruo", res_read["result"]["contents"][0]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()

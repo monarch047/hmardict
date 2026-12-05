@@ -49,4 +49,23 @@ hmardict grammar "word order"
 hmardict lint --register formal --strict chapter.md
 hmardict lint --register poetry lyrics.lrc
 hmardict lint --register casual dataset.jsonl
+
+# AI Agent 6-layer RAG grounding & draft verification
+hmardict rag --register formal "God loves the world"
+hmardict verify --register formal draft.md
+```
+
+## AI Agent RAG & MCP Server
+
+`hmardict` includes a zero-dependency stdio **MCP (Model Context Protocol)** server (`hmardict mcp` or `hmardict-mcp`) exposing 4 tools (`hmar_rag_ground`, `hmar_lookup`, `hmar_search_corpora`, `hmar_verify_draft`) and 2 resources (`hmar://grammar/full`, `hmar://glossary/overrides`):
+
+```json
+{
+  "mcpServers": {
+    "hmardict": {
+      "command": "hmardict",
+      "args": ["mcp"]
+    }
+  }
+}
 ```

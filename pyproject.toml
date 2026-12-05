@@ -24,6 +24,7 @@ Repository = "https://github.com/monarch047/hmardict"
 
 [project.scripts]
 hmardict = "hmardict.core:main_cli"
+hmardict-mcp = "hmardict.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["hmardict*"]

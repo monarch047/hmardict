@@ -25,6 +25,7 @@ from .grammar import (
     search_phrases,
 )
 from .lint import VALID_REGISTERS, lint_file, lint_hmar_text, lint_jsonl_file
+from .rag import agent_rag as _agent_rag, verify_draft
 from .sentence import (
     BibleReference,
     ProseReference,
@@ -114,6 +115,59 @@ class ProsePassage:
             paragraph_idx=int(row["paragraph_idx"]),
             text=row["text"],
         )
+
+
+@dataclass(frozen=True)
+class GrammarReference:
+    """A CIIL 1996 Hmar Grammar descriptive reference section."""
+
+    source: str
+    chapter: str
+    section: str
+    heading: str
+    text: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "GrammarReference":
+        return cls(
+            source=row["source"],
+            chapter=row["chapter"],
+            section=row["section"],
+            heading=row["heading"],
+            text=row["text"],
+        )
+
+
+@dataclass(frozen=True)
+class GrammarExample:
+    """An aligned IPA + Hmar orthography + English example from CIIL 1996 Hmar Grammar."""
+
+    source: str
+    section: str
+    pair_type: str
+    hmar_ipa: str
+    hmar_orthography: str
+    english: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "GrammarExample":
+        return cls(
+            source=row["source"],
+            section=row["section"],
+            pair_type=row["pair_type"],
+            hmar_ipa=row["hmar_ipa"],
+            hmar_orthography=row["hmar_orthography"],
+            english=row["english"],
+        )
+
+
+def _safe_fts_or_query(raw: str) -> str:
+    """Convert raw query or 'A OR B' terms into safe FTS5 prefix expressions."""
+    tokens = _tokenize_sentence(raw.replace(" OR ", " "))
+    cleaned = [t for t in tokens if len(t) >= 2]
+    if not cleaned:
+        return ""
+    return " OR ".join(f'"{t}"*' for t in cleaned[:10])
 
 
 class HmarDictionary:
@@ -497,6 +551,68 @@ class HmarDictionary:
         groups = [(t, [t]) for t in terms if t.strip()]
         return find_prose_references(self, groups, limit=limit)
 
+    def search_grammar_reference(self, query: str, limit: int = 5) -> List[GrammarReference]:
+        """Search CIIL 1996 Hmar Grammar reference sections via FTS5."""
+        if not self.use_sqlite or not self._has_table("grammar_reference_fts"):
+            return []
+        fts_q = _safe_fts_or_query(query)
+        if not fts_q:
+            return []
+        cur = self._get_conn().execute(
+            """
+            SELECT g.*
+            FROM grammar_reference_fts f
+            JOIN grammar_reference g ON g.id = f.rowid
+            WHERE grammar_reference_fts MATCH ?
+            LIMIT ?
+            """,
+            (fts_q, limit),
+        )
+        return [GrammarReference.from_row(r) for r in cur.fetchall()]
+
+    def search_grammar_examples(self, query: str, limit: int = 8) -> List[GrammarExample]:
+        """Search CIIL 1996 aligned IPA/Hmar/English grammar examples via FTS5."""
+        if not self.use_sqlite or not self._has_table("grammar_examples_fts"):
+            return []
+        fts_q = _safe_fts_or_query(query)
+        if not fts_q:
+            return []
+        cur = self._get_conn().execute(
+            """
+            SELECT g.*
+            FROM grammar_examples_fts f
+            JOIN grammar_examples g ON g.id = f.rowid
+            WHERE grammar_examples_fts MATCH ?
+            LIMIT ?
+            """,
+            (fts_q, limit),
+        )
+        return [GrammarExample.from_row(r) for r in cur.fetchall()]
+
+    def agent_rag(
+        self,
+        query: str,
+        direction: str = "auto",
+        register: str = "formal",
+        bible_limit: int = 4,
+        prose_limit: int = 4,
+        phrase_limit: int = 4,
+        grammar_ref_limit: int = 3,
+        grammar_ex_limit: int = 5,
+    ) -> dict:
+        """Assemble full 6-layer Hmar RAG grounding + register/morphology guardrails for AI agents."""
+        return _agent_rag(
+            self,
+            query=query,
+            direction=direction,
+            register=register,
+            bible_limit=bible_limit,
+            prose_limit=prose_limit,
+            phrase_limit=phrase_limit,
+            grammar_ref_limit=grammar_ref_limit,
+            grammar_ex_limit=grammar_ex_limit,
+        )
+
     def translate_sentence(
         self,
         text: str,
@@ -573,6 +689,37 @@ def search_prose(query: str, limit: int = 10) -> List[ProsePassage]:
 
 def search_prose_terms(terms: Sequence[str], limit: int = 10) -> List[ProseReference]:
     return get_default_dict().search_prose_terms(terms, limit=limit)
+
+
+def search_grammar_reference(query: str, limit: int = 5) -> List[GrammarReference]:
+    return get_default_dict().search_grammar_reference(query, limit=limit)
+
+
+def search_grammar_examples(query: str, limit: int = 8) -> List[GrammarExample]:
+    return get_default_dict().search_grammar_examples(query, limit=limit)
+
+
+def agent_rag(
+    query: str,
+    direction: str = "auto",
+    register: str = "formal",
+    bible_limit: int = 4,
+    prose_limit: int = 4,
+    phrase_limit: int = 4,
+    grammar_ref_limit: int = 3,
+    grammar_ex_limit: int = 5,
+) -> dict:
+    """Assemble full 6-layer Hmar RAG grounding + register/morphology guardrails for AI agents."""
+    return get_default_dict().agent_rag(
+        query=query,
+        direction=direction,
+        register=register,
+        bible_limit=bible_limit,
+        prose_limit=prose_limit,
+        phrase_limit=phrase_limit,
+        grammar_ref_limit=grammar_ref_limit,
+        grammar_ex_limit=grammar_ex_limit,
+    )
 
 
 def translate_word(word: str, direction: str = "auto") -> Dict[str, List[Entry]]:
@@ -667,11 +814,89 @@ def main_cli() -> None:
             "  hmardict prose <query...>\n"
             "  hmardict grammar [section]\n"
             "  hmardict lint [--register auto|formal|narrative|poetry|casual] [--strict] [--json] <file-or-text>\n"
+            "  hmardict rag [--en|--hmr|--register ...|--json] <query...>\n"
+            "  hmardict verify [--register ...|--json] <file-or-text>\n"
+            "  hmardict mcp\n"
             "  hmardict build-db"
         )
         sys.exit(1)
 
     cmd = args[0]
+    if cmd == "mcp":
+        from .mcp_server import main as mcp_main
+
+        mcp_main()
+        return
+
+    if cmd == "rag":
+        direction = "auto"
+        register = "formal"
+        as_json = False
+        rest: List[str] = []
+        i = 1
+        while i < len(args):
+            a = args[i]
+            if a == "--en":
+                direction = "en-to-hmr"
+            elif a == "--hmr":
+                direction = "hmr-to-en"
+            elif a == "--json":
+                as_json = True
+            elif a == "--register" and i + 1 < len(args):
+                register = args[i + 1]
+                i += 1
+            elif a.startswith("--register="):
+                register = a.split("=", 1)[1]
+            else:
+                rest.append(a)
+            i += 1
+        query = " ".join(rest).strip()
+        if not query:
+            print("Usage: hmardict rag [--en|--hmr|--register ...|--json] <query...>")
+            sys.exit(1)
+        res = agent_rag(query, direction=direction, register=register)
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(res["prompt_context"])
+        return
+
+    if cmd == "verify":
+        as_json = False
+        register = "formal"
+        rest: List[str] = []
+        i = 1
+        while i < len(args):
+            a = args[i]
+            if a == "--json":
+                as_json = True
+            elif a == "--register" and i + 1 < len(args):
+                register = args[i + 1]
+                i += 1
+            elif a.startswith("--register="):
+                register = a.split("=", 1)[1]
+            else:
+                rest.append(a)
+            i += 1
+        target = " ".join(rest).strip()
+        if not target:
+            print("Usage: hmardict verify [--register ...|--json] <file-or-text>")
+            sys.exit(1)
+        p = Path(target)
+        res = verify_draft(target, register=register, is_file=p.exists() and p.is_file())
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            status = "PASSED" if res["passed"] else "FAILED"
+            st = res["stats"]
+            print(f"[{status}] register={res['register']} | {st['total_words']} words | {st['warnings']} warnings | {st['infos']} infos")
+            for fix in res["actionable_fixes"]:
+                sug = f" -> '{fix['suggestion']}'" if fix.get("suggestion") else ""
+                print(f"  - L{fix['line']} ({fix['code']}) {fix['token']}{sug}: {fix['message']}")
+        if not res["passed"]:
+            sys.exit(2)
+        return
+
     if cmd == "build-db":
         stats = build_database()
         print("Built SQLite database:", json.dumps(stats, indent=2))
